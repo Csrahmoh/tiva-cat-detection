@@ -1,35 +1,20 @@
-import argparse
-import csv
 import os
+import csv
 import time
-from pathlib import Path
+import cv2
+import serial
+import matplotlib.pyplot as plt
+from ultralytics import YOLO
 
-ROOT = Path(__file__).resolve().parents[1]
-parser = argparse.ArgumentParser(description="Run the YOLOv8 and Tiva C cat detection experiment.")
-parser.add_argument("mode", choices=("camera", "test", "results"))
-parser.add_argument("--port", help="Serial port, such as COM5")
-parser.add_argument("--baud", type=int, choices=(9600, 115200), default=115200)
-parser.add_argument("--dataset", type=Path, default=ROOT / "test_set" / "raw-img")
-parser.add_argument("--log", type=Path, default=ROOT / "results" / "exp_log.csv")
-parser.add_argument("--no-show", action="store_true", help="Save charts without displaying a window")
-args = parser.parse_args()
-
-MODE = args.mode
-BAUD = args.baud
+# Settings
+MODE = "camera"        # "test", "camera", "results"
+BAUD = 115200          # Supported rates: 9600 and 115200
 CONF = 0.5
-DATASET = args.dataset
-LOG = args.log
+PORT = "COM5"
 
-if MODE in ("camera", "test"):
-    if not args.port:
-        parser.error("--port is required for camera and test modes")
-    import cv2
-    import numpy as np
-    import serial
-    from ultralytics import YOLO
-
-if MODE in ("test", "results"):
-    import matplotlib.pyplot as plt
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATASET = os.path.join(ROOT, "test_set", "raw-img")
+LOG = os.path.join(ROOT, "results", "exp_log.csv")
 
 MODELS = ["yolov8n.pt", "yolov8s.pt"]
 
@@ -45,8 +30,7 @@ HEADERS = [
     "serial_rtt_ms", "total_ms", "correct"
 ]
 
-if MODE in ("camera", "test"):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
+os.makedirs(os.path.dirname(LOG), exist_ok=True)
 
 
 # Detect cat and communicate with Tiva C
@@ -101,7 +85,7 @@ if MODE in ("test", "camera"):
     )
 
     # Always APPEND. Never delete old results.
-    with serial.Serial(args.port, BAUD, timeout=2) as ser, \
+    with serial.Serial(PORT, BAUD, timeout=2) as ser, \
          open(LOG, "a", newline="", encoding="utf-8") as f:
 
         writer = csv.writer(f)
@@ -183,8 +167,9 @@ if MODE in ("test", "camera"):
                         if key in completed:
                             continue
 
-                        image_bytes = np.fromfile(Path(folder) / name, dtype=np.uint8)
-                        frame = cv2.imdecode(image_bytes, cv2.IMREAD_COLOR) if image_bytes.size else None
+                        frame = cv2.imread(
+                            os.path.join(folder, name)
+                        )
 
                         if frame is None:
                             print("Cannot read:", image_name)
@@ -409,11 +394,11 @@ if MODE in ("test", "results"):
 
     plt.tight_layout()
 
-    CHART = LOG.with_name(LOG.stem + "_comparison.png")
+    CHART = os.path.join(
+        ROOT, "results", "comparison_both_baud.png"
+    )
 
     plt.savefig(CHART, dpi=300)
     print("\nChart saved:", CHART)
 
-    if not args.no_show:
-        plt.show()
-    plt.close(fig)
+    plt.show()
